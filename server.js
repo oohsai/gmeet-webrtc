@@ -6,14 +6,30 @@ import { dirname, join } from "path";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MAX_NAME_LENGTH = 32;
+const DEFAULT_ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
+const SECURITY_HEADERS = {
+  "Content-Security-Policy":
+    "default-src 'self'; style-src 'self' https://fonts.googleapis.com; " +
+    "font-src https://fonts.gstatic.com; frame-ancestors 'none'",
+  "Permissions-Policy": "camera=(self), microphone=(self)",
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+};
 
-export function createSignalingServer() {
+export function createSignalingServer({ iceServers = DEFAULT_ICE_SERVERS } = {}) {
   const app = express();
   const server = createServer(app);
   const io = new Server(server, { maxHttpBufferSize: 1e5 });
   const users = new Map();
 
+  app.disable("x-powered-by");
+  app.use((req, res, next) => {
+    res.set(SECURITY_HEADERS);
+    next();
+  });
   app.use(express.static(join(__dirname, "public")));
+  app.get("/healthz", (req, res) => res.send("ok"));
+  app.get("/config", (req, res) => res.json({ iceServers }));
   app.get("/", (req, res) => {
     res.sendFile(join(__dirname, "client", "index.html"));
   });
@@ -85,7 +101,13 @@ export function createSignalingServer() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  createSignalingServer().server.listen(9000, () => {
-    console.log("Server listening on http://localhost:9000");
-  });
+  const port = Number(process.env.PORT) || 9000;
+  const iceServers = process.env.ICE_SERVERS && JSON.parse(process.env.ICE_SERVERS);
+  const { server, io } = createSignalingServer({ iceServers: iceServers || undefined });
+
+  server.listen(port, () => console.log(`Server listening on port ${port}`));
+
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.once(signal, () => io.close(() => process.exit(0)));
+  }
 }

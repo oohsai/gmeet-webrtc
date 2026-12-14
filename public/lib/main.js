@@ -189,4 +189,14 @@ const startMyVideo = async () => {
   }
 };
 
+const loadConfig = async () => {
+  try {
+    const response = await fetch("/config");
+    ({ iceServers } = await response.json());
+  } catch (error) {
+    console.error(error);
+  }
+};
+
+loadConfig();
 startMyVideo();

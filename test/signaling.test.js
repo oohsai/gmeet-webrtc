@@ -38,6 +38,14 @@ test("serves the page and the socket.io client", async () => {
   }
 });
 
+test("serves health, config and security headers", async () => {
+  const health = await fetch(`${url}/healthz`);
+  assert.equal(health.status, 200);
+  assert.match(health.headers.get("content-security-policy"), /default-src 'self'/);
+  const { iceServers } = await (await fetch(`${url}/config`)).json();
+  assert.ok(iceServers.length);
+});
+
 test("rejects empty, long and duplicate names", async () => {
   await connect("dup");
   const socket = await connect();
