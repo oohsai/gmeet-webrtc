@@ -2,6 +2,8 @@
 
 One-to-one video calls in the browser. WebRTC carries the media. A Socket.IO server carries the signaling.
 
+![A call between two users](docs/screenshot.png)
+
 ## Run
 
 Node.js 22 or later is necessary.
@@ -44,5 +46,5 @@ ICE_SERVERS='[{"urls":"turn:turn.example.com:3478","username":"u","credential":"
 ## Known limits
 
 - There is no authentication. Any visitor can take a free name, see all names and call any user.
-- There is no rate limit. Apply one at your reverse proxy.
+- The server disconnects a client that sends more than 200 messages in 10 seconds. It does not limit new connections. Do that at your reverse proxy.
 - `GET /config` is public, so a visitor can read the TURN credentials. Use short-lived credentials.

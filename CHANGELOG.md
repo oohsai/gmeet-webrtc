@@ -11,6 +11,8 @@ First working release.
 - Accept and decline for incoming calls.
 - `PORT` and `ICE_SERVERS` settings, `/healthz`, security headers and graceful shutdown.
 - Tests, CI and a Dockerfile.
+- A new page layout with mute and camera buttons.
+- A message limit for each connection.
 
 ### Fixed
 

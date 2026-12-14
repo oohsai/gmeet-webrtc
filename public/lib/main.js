@@ -30,10 +30,7 @@ const renderUsers = () => {
         const button = document.createElement("button");
         button.className = "call-btn";
         button.setAttribute("aria-label", `Call ${user}`);
-        const img = document.createElement("img");
-        img.src = "/images/phone.png";
-        img.alt = "";
-        button.append(img);
+        button.textContent = "Call";
         button.addEventListener("click", () => startCall(user));
         li.append(button);
       }
@@ -142,6 +139,18 @@ joinForm.addEventListener("submit", (event) => {
   event.preventDefault();
   join(usernameInput.value);
 });
+const toggleTrack = (button, kind, offText, onText) => {
+  button.addEventListener("click", () => {
+    const track = localStream?.getTracks().find((item) => item.kind === kind);
+    if (!track) return;
+    track.enabled = !track.enabled;
+    button.setAttribute("aria-pressed", String(!track.enabled));
+    button.textContent = track.enabled ? onText : offText;
+  });
+};
+
+toggleTrack($("mic-btn"), "audio", "Unmute", "Mute");
+toggleTrack($("camera-btn"), "video", "Start camera", "Stop camera");
 $("accept-btn").addEventListener("click", acceptCall);
 $("decline-btn").addEventListener("click", () => hangUp());
 endCallBtn.addEventListener("click", () => hangUp("Call ended."));

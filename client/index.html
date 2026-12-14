@@ -12,22 +12,23 @@
   <body>
     <main class="main-container">
       <aside class="caller-list-wrapper">
-        <h1 class="caller-list-heading h-font">Contacts</h1>
-        <ul id="allusers" class="caller-list">
-        </ul>
-      </aside>
-      <section class="video-call-container">
-        <form id="join-form" class="username-input">
+        <h1>Video Call</h1>
+        <form id="join-form" class="join-form">
           <input
             id="username"
             type="text"
-            placeholder="Enter Username"
-            aria-label="Username"
+            placeholder="Your name"
+            aria-label="Your name"
             maxlength="32"
             autocomplete="off"
             required
-          /><button type="submit">Create</button>
+          /><button type="submit">Join</button>
         </form>
+        <h2>Online</h2>
+        <ul id="allusers" class="caller-list"></ul>
+        <p class="hint">Open this page in a second tab or device, join with another name, then call.</p>
+      </aside>
+      <section class="video-call-container">
         <p id="status" class="status" role="status"></p>
         <div id="incoming-call" class="incoming-call d-none" role="alertdialog" aria-labelledby="incoming-text">
           <span id="incoming-text"></span>
@@ -35,17 +36,19 @@
           <button id="decline-btn" type="button">Decline</button>
         </div>
         <div class="video-streams">
-          <div class="local-video">
-            <video id="localVideo" autoplay muted playsinline></video>
-          </div>
-          <div class="remote-video">
+          <figure class="video-tile">
+            <video id="localVideo" class="mirrored" autoplay muted playsinline></video>
+            <figcaption>You</figcaption>
+          </figure>
+          <figure class="video-tile">
             <video id="remoteVideo" autoplay playsinline></video>
-          </div>
+            <figcaption>Other person</figcaption>
+          </figure>
         </div>
-        <div>
-          <button id="end-call-btn" type="button" class="call call-disconnect d-none" aria-label="End call">
-            <img src="/images/phone-disconnect.png" alt="" />
-          </button>
+        <div class="controls">
+          <button id="mic-btn" type="button" class="control" aria-pressed="false">Mute</button>
+          <button id="camera-btn" type="button" class="control" aria-pressed="false">Stop camera</button>
+          <button id="end-call-btn" type="button" class="control call-disconnect d-none">End call</button>
         </div>
       </section>
     </main>
