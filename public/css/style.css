@@ -108,10 +108,6 @@ ul li {
 	cursor: pointer;
 }
 
-.d-none {
-	display: none;
-}
-
 .username-input {
 	margin: 2rem 0;
 }
@@ -140,4 +136,45 @@ ul li {
 	letter-spacing: 1px;
 	cursor: pointer;
 	text-transform: uppercase;
+}
+
+.status {
+	min-height: 2.4rem;
+	margin-bottom: 1rem;
+}
+.incoming-call {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	margin-bottom: 1rem;
+}
+.incoming-call button {
+	padding: .5rem 1rem;
+	cursor: pointer;
+}
+
+@media (max-width: 900px) {
+	.main-container {
+		flex-direction: column;
+		height: auto;
+		min-height: 100vh;
+	}
+	.caller-list-wrapper {
+		flex-basis: auto;
+		height: auto;
+	}
+	.video-streams {
+		flex-direction: column;
+		width: 100%;
+		padding: 0 1rem;
+	}
+	.local-video,
+	.remote-video {
+		width: 100%;
+		min-height: 24rem;
+	}
+}
+
+.d-none {
+	display: none;
 }

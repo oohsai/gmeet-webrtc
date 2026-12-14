@@ -1,156 +1,191 @@
-const createUserBtn = document.getElementById("create-user");
-const username = document.getElementById("username");
-const allUsersHTML = document.getElementById("allusers");
-const localVideo = document.getElementById("localVideo");
-const remoteVideo = document.getElementById("remoteVideo");
-const endCallBtn = document.getElementById("end-call-btn");
+const $ = (id) => document.getElementById(id);
+const joinForm = $("join-form");
+const usernameInput = $("username");
+const userList = $("allusers");
+const localVideo = $("localVideo");
+const remoteVideo = $("remoteVideo");
+const endCallBtn = $("end-call-btn");
+const incomingBox = $("incoming-call");
+const statusText = $("status");
+
 const socket = io();
+let iceServers = [{ urls: "stun:stun.l.google.com:19302" }];
 let localStream;
-let caller = [];
+let username;
+let users = [];
+// The active or ringing call: { peer, pc, offer, candidates }
+let call;
 
-const PeerConnection = (function () {
-  let peerConnection;
+const setStatus = (text) => {
+  statusText.textContent = text;
+};
 
-  const createPeerConnection = () => {
-    const config = {
-      iceServers: [
-        {
-          urls: "stun:stun.l.google.com:19302",
-        },
-      ],
-    };
-    peerConnection = new RTCPeerConnection(config);
-
-    //ad local stream stream to peer connection
-    localStream.getTracks().forEach((track) => {
-      peerConnection.addTrack(track, localStream);
-    });
-    //listen to remote stream and add to peer connection
-    peerConnection.ontrack = function (event) {
-      remoteVideo.srcObject = event.streams[0];
-    };
-    //listen for ice candidate
-    peerConnection.onicecandidate = function (event) {
-      if (event.candidate) {
-        socket.emit("icecandidate", event.candidate);
-      }
-    };
-    return peerConnection;
-  };
-  return {
-    getInstance: () => {
-      if (!peerConnection) {
-        peerConnection = createPeerConnection();
-      }
-      return peerConnection;
-    },
-  };
-})();
-//handle browser events
-createUserBtn.addEventListener("click", (e) => {
-  if (username.value !== "") {
-    const usernameCont = document.getElementById(".username-input");
-    socket.emit("join-user", username.value);
-    usernameCont.style.display = null;
-  }
-});
-
-endCall.addEventListener("click", (e) => {
-  socket.emit("call-ended", caller);
-});
-
-//handle socket events
-socket.on("joined", (allUsers) => {
-  console.log({ allUsers });
-
-  const createUsersHTML = () => {
-    allUsersHTML.innerHTML = "";
-    for (const user in allUsers) {
+const renderUsers = () => {
+  userList.replaceChildren(
+    ...users.map((user) => {
       const li = document.createElement("li");
-      li.textContent = `${user} ${user === username.value ? "(You)" : ""}`;
+      li.textContent = user === username ? `${user} (You)` : user;
 
-      if (user !== username.value) {
+      if (username && user !== username) {
         const button = document.createElement("button");
-        button.classList.add("call-btn");
-        button.addEventListener("click", (e) => {
-          startCall(user);
-        });
+        button.className = "call-btn";
+        button.setAttribute("aria-label", `Call ${user}`);
         const img = document.createElement("img");
-        img.setAttribute("src", "/images/phone.png");
-
-        button.appendChild(img);
-        li.appendChild(button);
+        img.src = "/images/phone.png";
+        img.alt = "";
+        button.append(img);
+        button.addEventListener("click", () => startCall(user));
+        li.append(button);
       }
-      allUsersHTML.appendChild(li);
+      return li;
+    }),
+  );
+};
+
+const closeCall = (message = "") => {
+  call?.pc?.close();
+  call = undefined;
+  remoteVideo.srcObject = null;
+  endCallBtn.classList.add("d-none");
+  incomingBox.classList.add("d-none");
+  setStatus(message);
+};
+
+const hangUp = (message) => {
+  socket.emit("hangup");
+  closeCall(message);
+};
+
+const createPeerConnection = (current) => {
+  const pc = new RTCPeerConnection({ iceServers });
+  localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+  pc.ontrack = (event) => {
+    remoteVideo.srcObject = event.streams[0];
+  };
+  pc.onicecandidate = (event) => {
+    if (event.candidate && call === current) {
+      socket.emit("icecandidate", { candidate: event.candidate });
     }
   };
+  pc.onconnectionstatechange = () => {
+    if (call !== current) return;
+    if (pc.connectionState === "connected") setStatus(`In a call with ${current.peer}`);
+    if (pc.connectionState === "failed") hangUp("The connection failed.");
+  };
+  current.pc = pc;
+  return pc;
+};
 
-  createUsersHTML();
-});
+// Candidates can arrive before the remote description exists.
+const flushCandidates = async (current) => {
+  if (!current.pc?.remoteDescription) return;
+  for (const candidate of current.candidates.splice(0)) {
+    await current.pc.addIceCandidate(candidate);
+  }
+};
 
-socket.io("offer", async ({ from, to, offer }) => {
-  const pc = PeerConnection.getInstance();
-  //set remote desc
-  await pc.setRemoteDescription(offer);
-  const answer = await pc.createAnswer();
-  await pc.setLocalDescription(answer);
-  socket.emit("answer", { from, to, answer: pc.localDescription });
-  caller = [from, to];
-});
-socket.on("answer", async ({ from, to, answer }) => {
-  const pc = PeerConnection.getInstance();
-  await pc.setRemoteDescription(answer);
-  //End Call
-  endCallBtn.style.display = "block";
-  socket.emit("end-call", { from, to });
-  caller = [from, to];
-});
-socket.on("icecandidate", async (candidate) => {
-  console.log({ candidate });
-  const pc = PeerConnection.getInstance();
-  await pc.addIceCandidate(new RTCIceCandidate(candidate));
-});
+const startCall = async (peer) => {
+  if (call) return setStatus("End the current call first.");
+  if (!localStream) return setStatus("Allow camera and microphone access first.");
 
-socket.on("end-call", ({ from, to }) => {
-  endCallBtn.style.display = "block";
-});
+  const current = (call = { peer, candidates: [] });
+  endCallBtn.classList.remove("d-none");
+  setStatus(`Calling ${peer}...`);
+  try {
+    const pc = createPeerConnection(current);
+    await pc.setLocalDescription();
+    if (call !== current) return;
+    socket.emit("offer", { to: peer, offer: pc.localDescription }, ({ error }) => {
+      if (error && call === current) closeCall(error);
+    });
+  } catch (error) {
+    console.error(error);
+    if (call === current) hangUp("Could not start the call.");
+  }
+};
 
-socket.on("call-ended", (caller) => {
-  endCall();
-  endCallBtn.style.display = "none";
-});
+const acceptCall = async () => {
+  const current = call;
+  if (!current?.offer) return;
+  if (!localStream) return setStatus("Allow camera and microphone access first.");
 
-const startCall = async (user) => {
-  console.log(user);
-  const pc = PeerConnection.getInstance();
-  const offer = await pc.createOffer();
-  console.log({ offer });
-  await pc.setLocalDescription(offer);
-  socket.emit("offer", {
-    from: username.value,
-    to: user,
-    offer: pc.LocalDescription,
+  incomingBox.classList.add("d-none");
+  endCallBtn.classList.remove("d-none");
+  try {
+    const pc = createPeerConnection(current);
+    await pc.setRemoteDescription(current.offer);
+    current.offer = undefined;
+    await flushCandidates(current);
+    await pc.setLocalDescription();
+    if (call === current) socket.emit("answer", { answer: pc.localDescription });
+  } catch (error) {
+    console.error(error);
+    if (call === current) hangUp("Could not answer the call.");
+  }
+};
+
+const join = (name) => {
+  socket.emit("join", name, ({ error, username: accepted }) => {
+    if (error) {
+      username = undefined;
+      joinForm.classList.remove("d-none");
+      return setStatus(error);
+    }
+    username = accepted;
+    joinForm.classList.add("d-none");
+    setStatus(`Joined as ${username}`);
+    renderUsers();
   });
 };
 
-const endCall = () => {
-  const pc = PeerConnection.getInstance();
-  if (pc) {
-    pc.close();
+joinForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  join(usernameInput.value);
+});
+$("accept-btn").addEventListener("click", acceptCall);
+$("decline-btn").addEventListener("click", () => hangUp());
+endCallBtn.addEventListener("click", () => hangUp("Call ended."));
+
+socket.on("connect", () => {
+  if (username) join(username);
+});
+socket.on("disconnect", () => closeCall("Connection lost. Reconnecting..."));
+socket.on("users", (names) => {
+  users = names;
+  renderUsers();
+});
+socket.on("offer", ({ from, offer }) => {
+  call = { peer: from, offer, candidates: [] };
+  $("incoming-text").textContent = `${from} is calling`;
+  incomingBox.classList.remove("d-none");
+});
+socket.on("answer", async ({ from, answer }) => {
+  const current = call;
+  if (current?.peer !== from) return;
+  try {
+    await current.pc.setRemoteDescription(answer);
+    await flushCandidates(current);
+  } catch (error) {
+    console.error(error);
+    if (call === current) hangUp("Could not connect the call.");
   }
-};
+});
+socket.on("icecandidate", async ({ from, candidate }) => {
+  if (call?.peer !== from) return;
+  call.candidates.push(candidate);
+  await flushCandidates(call).catch(console.error);
+});
+socket.on("hangup", ({ from }) => {
+  if (call?.peer === from) closeCall("Call ended.");
+});
 
 const startMyVideo = async () => {
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
-      video: true,
-    });
-    console.log(stream);
-    localStream = stream;
-    localVideo.srcObject = stream;
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+    localVideo.srcObject = localStream;
   } catch (error) {
-    return console.log(error);
+    console.error(error);
+    setStatus("Camera or microphone is not available. Use HTTPS or localhost, then allow access.");
   }
 };
 
