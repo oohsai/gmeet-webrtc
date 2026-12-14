@@ -6,11 +6,12 @@ import { dirname, join } from "path";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MAX_NAME_LENGTH = 32;
+const MAX_MESSAGES_PER_WINDOW = 200;
+const WINDOW_MS = 10_000;
 const DEFAULT_ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
 const SECURITY_HEADERS = {
   "Content-Security-Policy":
-    "default-src 'self'; style-src 'self' https://fonts.googleapis.com; " +
-    "font-src https://fonts.gstatic.com; frame-ancestors 'none'",
+    "default-src 'self'; frame-ancestors 'none'",
   "Permissions-Policy": "camera=(self), microphone=(self)",
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
@@ -45,6 +46,17 @@ export function createSignalingServer({ iceServers = DEFAULT_ICE_SERVERS } = {})
       peer.data.peer = undefined;
       peer.emit("hangup", { from: socket.data.username });
     };
+
+    let windowStart = 0;
+    let messages = 0;
+    socket.use((packet, next) => {
+      if (Date.now() - windowStart > WINDOW_MS) {
+        windowStart = Date.now();
+        messages = 0;
+      }
+      if (++messages > MAX_MESSAGES_PER_WINDOW) return socket.disconnect(true);
+      next();
+    });
 
     socket.on("join", (name, ack) => {
       if (typeof ack !== "function") return;

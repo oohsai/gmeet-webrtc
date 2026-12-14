@@ -101,3 +101,10 @@ test("ends the call and frees the name on disconnect", async () => {
     assert.deepEqual(await request(socket, "join", "dan"), { username: "dan" });
   });
 });
+
+test("disconnects a client that floods the server", async () => {
+  const socket = await connect("flood");
+  const closed = next(socket, "disconnect");
+  for (let i = 0; i < 250; i++) socket.emit("hangup");
+  assert.equal(await closed, "io server disconnect");
+});
